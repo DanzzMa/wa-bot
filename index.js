@@ -11,7 +11,7 @@ function shortJid(jid) {
 }
 
 const TECHNICAL_TYPES = new Set([
-  'senderKeyDistributionMessage', 'protocolMessage', 'messageContextInfo',
+  'senderKeyDistributionMessage', 'senderKeyDistribution', 'protocolMessage', 'messageContextInfo',
   'reactionMessage', 'pollUpdateMessage', 'pinInChatMessage', 'keepInChatMessage',
 ]);
 
@@ -43,7 +43,7 @@ function logMessage(msg, direction) {
     `│💬 ${messageType(msg.message)}`,
     `│📄 ${text.slice(0, 500)}`,
     line,
-  ].join('\\n'));
+  ].join('\n'));
 }
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
