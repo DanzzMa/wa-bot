@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const v8 = require('v8');
 const { downloadMediaMessage, normalizeMessageContent } = require('@whiskeysockets/baileys');
 const config = require('./config');
 const { menuText } = require('./plugins/menu');
@@ -14,16 +15,56 @@ const RPG = require('./rpg-engine');
 const GACHA = require('./gacha-engine');
 
 const DATA_FILE = path.join(__dirname, 'data', 'bot-data.json');
+const VIEW_CACHE_FILE = path.join(__dirname, 'data', 'view-once-cache.bin');
 fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
 let data = {};
 try { data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { data = {}; }
 function saveData() { const tmp = `${DATA_FILE}.tmp`; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, DATA_FILE); }
 const cooldowns = new Map();
+const viewOnceCache = new Map();
+const MAX_VIEW_ONCE_CACHE = 200;
+
+try {
+  for (const entry of v8.deserialize(fs.readFileSync(VIEW_CACHE_FILE))) {
+    if (entry?.key?.id) viewOnceCache.set(entry.key.id, entry);
+  }
+} catch {}
+function saveViewOnceCache() {
+  const tmp = `${VIEW_CACHE_FILE}.tmp`;
+  const entries = [...viewOnceCache.values()].map(({ key, message }) => ({ key, message }));
+  fs.writeFileSync(tmp, v8.serialize(entries), { mode: 0o600 });
+  fs.renameSync(tmp, VIEW_CACHE_FILE);
+}
 
 function unwrap(m) { return normalizeMessageContent(m || {}) || m || {}; }
 function bodyOf(msg) { const m = unwrap(msg.message); return String(m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '').trim(); }
-function quoted(msg) { const m = unwrap(msg.message); for (const v of Object.values(m)) if (v?.contextInfo?.quotedMessage) return v.contextInfo.quotedMessage; return null; }
+function quoted(msg) {
+  const m = unwrap(msg.message);
+  for (const v of Object.values(m)) {
+    const info = v?.contextInfo;
+    if (info?.quotedMessage) return {
+      message: info.quotedMessage,
+      key: {
+        remoteJid: msg.key.remoteJid,
+        id: info.stanzaId,
+        participant: info.participant || msg.key.participant,
+        fromMe: false,
+      },
+    };
+  }
+  return null;
+}
+function quotedStanzaId(msg) { const m = unwrap(msg.message); for (const v of Object.values(m)) if (v?.contextInfo?.stanzaId) return v.contextInfo.stanzaId; return null; }
 function isViewOnce(m) { if (!m || typeof m !== 'object') return false; if (m.viewOnceMessage || m.viewOnceMessageV2 || m.viewOnceMessageV2Extension) return true; return Object.values(m).some(v => v && typeof v === 'object' && isViewOnce(v)); }
+function cacheViewOnce(msg) {
+  if (!msg?.key?.id) return;
+  viewOnceCache.set(msg.key.id, { key: msg.key, message: msg.message });
+  if (viewOnceCache.size > MAX_VIEW_ONCE_CACHE) viewOnceCache.delete(viewOnceCache.keys().next().value);
+  try { saveViewOnceCache(); } catch (e) { console.error('[VIEW CACHE]', e.message); }
+}
+function cacheViewOnceMessage(msg) {
+  if (isViewOnce(msg?.message)) { console.log('[VIEW CACHE] tersimpan', msg.key.id); cacheViewOnce(msg); }
+}
 function jidNumber(jid) {
   return String(jid || '').split(':')[0].split('@')[0].replace(/\D/g, '');
 }
@@ -31,27 +72,50 @@ function owner(...jids) {
   const number = String(config.ownerNumber).replace(/\D/g, '');
   return jids.some(jid => jidNumber(jid) === number);
 }
+async function isOwnerView(sock, jids) {
+  if (owner(...jids)) return true;
+  for (const jid of jids) {
+    if (!jid || !String(jid).endsWith('@lid')) continue;
+    try {
+      const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(jid);
+      if (pn && owner(pn)) return true;
+    } catch {}
+  }
+  return false;
+}
 function media(m) { const x = unwrap(m); for (const [key, type] of [['imageMessage','image'],['videoMessage','video'],['audioMessage','audio'],['documentMessage','document'],['stickerMessage','sticker']]) if (x[key]) return { key, type, value: x[key] }; return null; }
 
 async function handleView(sock, msg, from, reply) {
-  const participant = msg.key.participant || from;
-  const participantAlt = msg.key.participantAlt || msg.key.remoteJidAlt;
-  if (!owner(participant, participantAlt, from === msg.key.remoteJid ? msg.key.remoteJidAlt : null)) return reply('❌ Khusus owner.');
-  const source = quoted(msg) || msg.message;
-  if (isViewOnce(source)) return reply('❌ View Once tidak diproses.');
+  const viewReply = async (text) => { console.log('[VIEW]', text); return reply(text); };
+  const k = msg.key || {};
+  const jids = [k.participant, k.participantAlt, from === k.remoteJid ? k.remoteJidAlt : null, from];
+  if (!await isOwnerView(sock, jids)) return viewReply('❌ Khusus owner.');
+  const stanzaId = quotedStanzaId(msg);
+  const cached = stanzaId ? viewOnceCache.get(stanzaId) : null;
+  const quotedRef = quoted(msg);
+  const source = cached ? cached.message : (quotedRef?.message || msg.message);
+  const sourceKey = cached?.key || quotedRef?.key || msg.key;
+  console.log('[VIEW]', JSON.stringify({ stanzaId, cached: Boolean(cached), quoted: Boolean(quotedRef), viewOnce: isViewOnce(source) }));
+  if (isViewOnce(source) && !cached) return viewReply('❌ View Once tidak tersedia. Bot harus online saat pesannya masuk.');
   const found = media(source);
-  if (!found || found.type === 'sticker') return reply('Reply gambar, video, audio, atau dokumen biasa dengan .view.');
+  if (!found || found.type === 'sticker') {
+    if (stanzaId && !cached) return viewReply('❌ Media View Once tidak tersedia di bot (self-chat/sudah dibuka di perangkat lain). Kirim dari nomor lain saat bot online.');
+    return viewReply('Reply gambar, video, audio, atau dokumen dengan .view.');
+  }
   try {
-    const buffer = await downloadMediaMessage({ key: msg.key, message: source }, 'buffer', {});
+    const buffer = await downloadMediaMessage({ key: sourceKey, message: source }, 'buffer', {});
     const p = found.value;
-    const payload = found.type === 'image' ? { image: buffer, caption: p.caption } : found.type === 'video' ? { video: buffer, caption: p.caption } : found.type === 'audio' ? { audio: buffer, mimetype: p.mimetype, ptt: p.ptt } : { document: buffer, mimetype: p.mimetype, fileName: p.fileName || 'file' };
+    const payload = found.type === 'image' ? { image: buffer, caption: p.caption } : found.type === 'video' ? { video: buffer, caption: p.caption, gifPlayback: p.gifPlayback } : found.type === 'audio' ? { audio: buffer, mimetype: p.mimetype, ptt: p.ptt } : { document: buffer, mimetype: p.mimetype, fileName: p.fileName || 'file' };
     await sock.sendMessage(from, payload, { quoted: msg });
-  } catch (e) { await reply(`❌ Gagal memproses media: ${e.message}`); }
+    console.log('[VIEW] terkirim', found.type);
+  } catch (e) { return viewReply(`❌ Gagal memproses media: ${e.message}`); }
 }
+
 
 async function handleMessage(sock, msg) {
   const from = msg.key.remoteJid;
   const sender = msg.key.participant || from;
+  cacheViewOnceMessage(msg);
   const body = bodyOf(msg);
   if (!body) return;
   const reply = (text, extra = {}) => sock.sendMessage(from, { text, ...extra }, { quoted: msg });
@@ -93,4 +157,4 @@ async function handleMessage(sock, msg) {
   } catch (e) { console.error('[HANDLER]', c, e); return send(`❌ Error ${c}: ${String(e.message || e).slice(0, 300)}`); }
 }
 async function handleGroupEvent() {}
-module.exports = { handleMessage, handleGroupEvent };
+module.exports = { handleMessage, handleGroupEvent, cacheViewOnceMessage };
