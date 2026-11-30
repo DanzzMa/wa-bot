@@ -23,6 +23,13 @@ async function start() {
     }
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    // log sementara untuk debug View Once: semua pesan non-teks (termasuk yang tanpa isi)
+    for (const m of messages) {
+      const k = Object.keys(m.message || {});
+      if (!k.includes('conversation') && !k.includes('extendedTextMessage')) {
+        console.log('[UPSERT]', type, m.key.id, m.key.fromMe ? 'fromMe' : '', k.join(',') || '(no message)', m.messageStubType ?? '', m.messageStubParameters ? JSON.stringify(m.messageStubParameters).slice(0, 150) : '');
+      }
+    }
     if (type !== 'notify') return;
     for (const msg of messages) {
       if (msg.key.fromMe || !msg.message) continue;
