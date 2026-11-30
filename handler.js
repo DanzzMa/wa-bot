@@ -67,7 +67,8 @@ async function handleMessage(sock, msg) {
     if (c === 'owner' || c === 'contactowner') {
       const number = String(config.ownerNumber).replace(/\D/g, '');
       const name = config.ownerName || 'Owner Bot';
-      return sock.sendMessage(from, { contacts: { displayName: name, contacts: [{ displayName: name, vcard: `BEGIN:VCARD\\nVERSION:3.0\\nFN:${name}\\nTEL;type=CELL;type=VOICE;waid=${number}:+${number}\\nEND:VCARD` }] } }, { quoted: msg });
+      const vcard = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${name}`, `TEL;type=CELL;type=VOICE;waid=${number}:+${number}`, 'END:VCARD'].join('\n');
+      return sock.sendMessage(from, { contacts: { displayName: name, contacts: [{ displayName: name, vcard }] } }, { quoted: msg });
     }
     if (c === 'ping') return send('🏓 PONG');
     if (c === 'calc') return send(handleCalc(text));
