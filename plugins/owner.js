@@ -69,10 +69,29 @@ async function handleOwner(sock, msg, from, sender, command, text, reply, isGrou
     }
 
     case 'setprefix': {
-      // ponytail: prefix stored in-memory only, resets on restart. Persist to file when needed.
       if (!text) return reply('Contoh: .setprefix !');
       global.BOT_PREFIX = text.trim().charAt(0);
       return reply(`✅ Prefix diubah ke: ${global.BOT_PREFIX}`);
+    }
+
+    case 'setowner': {
+      const number = text.replace(/\D/g, '');
+      if (!/^\d{8,15}$/.test(number)) return reply('Format: .setowner 628xxxxxxxxxx');
+      config.saveSettings({ ownerNumber: number });
+      return reply(`✅ Nomor owner disimpan: ${number}`);
+    }
+
+    case 'setwm': {
+      const [pack, ...authorParts] = text.split('|').map(x => x.trim());
+      const author = authorParts.join(' | ');
+      if (!pack || !author || pack.length > 60 || author.length > 60) return reply('Format: .setwm Nama Pack | Nama Author');
+      config.saveSettings({ stickerPack: pack, stickerAuthor: author });
+      return reply(`✅ Watermark sticker disimpan.\nPack: ${pack}\nAuthor: ${author}`);
+    }
+
+    case 'getconfig': {
+      const s = config.getSetting;
+      return reply(`⚙️ *BOT SETTINGS*\n\nOwner: ${s('ownerNumber', config.ownerNumber)}\nPack: ${s('stickerPack', config.stickerPack)}\nAuthor: ${s('stickerAuthor', config.stickerAuthor)}\nPrefix: ${global.BOT_PREFIX || config.prefix}`);
     }
 
     case 'status': {

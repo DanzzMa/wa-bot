@@ -1,4 +1,20 @@
+const fs = require('fs');
+const path = require('path');
+const SETTINGS_FILE = path.join(__dirname, 'data', 'settings.json');
+function settings() {
+  try { return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); } catch { return {}; }
+}
+function getSetting(key, fallback) { return settings()[key] ?? fallback; }
+function saveSettings(patch) {
+  fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+  const next = { ...settings(), ...patch };
+  fs.writeFileSync(`${SETTINGS_FILE}.tmp`, JSON.stringify(next, null, 2));
+  fs.renameSync(`${SETTINGS_FILE}.tmp`, SETTINGS_FILE);
+}
+
 module.exports = {
+  getSetting,
+  saveSettings,
   // bot
   botName: 'Danma Bot',
   botDescription: 'WhatsApp assistant — search, download, tools.',
