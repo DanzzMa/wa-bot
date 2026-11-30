@@ -10,11 +10,21 @@ function shortJid(jid) {
   return String(jid || '-').replace('@s.whatsapp.net', '').replace('@g.us', ' (Group)');
 }
 
+const TECHNICAL_TYPES = new Set([
+  'senderKeyDistributionMessage', 'protocolMessage', 'messageContextInfo',
+  'reactionMessage', 'pollUpdateMessage', 'pinInChatMessage', 'keepInChatMessage',
+]);
+
 function messageType(message) {
   return Object.keys(message || {})
-    .filter(key => key !== 'messageContextInfo')
+    .filter(key => !TECHNICAL_TYPES.has(key))
     .map(key => key.replace('Message', ''))
     .join(', ') || 'Unknown';
+}
+
+function isChatMessage(msg) {
+  if (!msg?.message || msg.message.protocolMessage || msg.message.senderKeyDistributionMessage) return false;
+  return Boolean(messageText(msg.message) || Object.keys(msg.message).some(key => !TECHNICAL_TYPES.has(key)));
 }
 
 function logMessage(msg, direction) {
@@ -59,17 +69,16 @@ async function start() {
     }
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
     for (const msg of messages) {
+      if (!isChatMessage(msg)) continue;
       logMessage(msg, msg.key.fromMe ? 'OUT' : 'IN');
-      if (msg.key.fromMe || !msg.message || type !== 'notify') continue;
+      if (msg.key.fromMe || !msg.message) continue;
       try { await handleMessage(sock, msg); }
       catch (e) { console.error(`[HANDLER ERROR] ${msg.key.id}:`, e.message); }
     }
   });
 
-  sock.ev.on('messages.update', updates => {
-    for (const update of updates) console.log(`[MSG UPDATE] ${update.key?.id || '-'} ${JSON.stringify(update.update || {}).slice(0, 300)}`);
-  });
   sock.ev.on('group-participants.update', async (event) => {
     try { await handleGroupEvent(sock, event); }
     catch (e) { console.error('Group handler error:', e.message); }
