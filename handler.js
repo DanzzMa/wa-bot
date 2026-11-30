@@ -25,7 +25,7 @@ function bodyOf(msg) { const m = unwrap(msg.message); return String(m.conversati
 function quoted(msg) { const m = unwrap(msg.message); for (const v of Object.values(m)) if (v?.contextInfo?.quotedMessage) return v.contextInfo.quotedMessage; return null; }
 function isViewOnce(m) { if (!m || typeof m !== 'object') return false; if (m.viewOnceMessage || m.viewOnceMessageV2 || m.viewOnceMessageV2Extension) return true; return Object.values(m).some(v => v && typeof v === 'object' && isViewOnce(v)); }
 function owner(jid) {
-  const number = String(config.getSetting('ownerNumber', config.ownerNumber)).replace(/\D/g, '');
+  const number = String(config.ownerNumber).replace(/\D/g, '');
   return jid?.split(':')[0]?.split('@')[0] === number;
 }
 function media(m) { const x = unwrap(m); for (const [key, type] of [['imageMessage','image'],['videoMessage','video'],['audioMessage','audio'],['documentMessage','document'],['stickerMessage','sticker']]) if (x[key]) return { key, type, value: x[key] }; return null; }
@@ -65,7 +65,7 @@ async function handleMessage(sock, msg) {
   try {
     if (c === 'menu' || c === 'help') return send(menuText(parts[0]));
     if (c === 'owner' || c === 'contactowner') {
-      const number = String(config.getSetting('ownerNumber', config.ownerNumber)).replace(/\D/g, '');
+      const number = String(config.ownerNumber).replace(/\D/g, '');
       const name = config.ownerName || 'Owner Bot';
       return sock.sendMessage(from, { contacts: { displayName: name, contacts: [{ displayName: name, vcard: `BEGIN:VCARD\\nVERSION:3.0\\nFN:${name}\\nTEL;type=CELL;type=VOICE;waid=${number}:+${number}\\nEND:VCARD` }] } }, { quoted: msg });
     }

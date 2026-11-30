@@ -4,7 +4,7 @@ const util = require('util');
 const config = require('../config');
 
 function isOwner(sender) {
-  return sender === config.ownerJid;
+  return sender?.split(':')[0]?.split('@')[0] === String(config.ownerNumber).replace(/\D/g, '');
 }
 
 async function handleOwner(sock, msg, from, sender, command, text, reply, isGroup) {
@@ -77,7 +77,7 @@ async function handleOwner(sock, msg, from, sender, command, text, reply, isGrou
     case 'setowner': {
       const number = text.replace(/\D/g, '');
       if (!/^\d{8,15}$/.test(number)) return reply('Format: .setowner 628xxxxxxxxxx');
-      config.saveSettings({ ownerNumber: number });
+      config.setSetting('ownerNumber', number);
       return reply(`✅ Nomor owner disimpan: ${number}`);
     }
 
@@ -85,13 +85,13 @@ async function handleOwner(sock, msg, from, sender, command, text, reply, isGrou
       const [pack, ...authorParts] = text.split('|').map(x => x.trim());
       const author = authorParts.join(' | ');
       if (!pack || !author || pack.length > 60 || author.length > 60) return reply('Format: .setwm Nama Pack | Nama Author');
-      config.saveSettings({ stickerPack: pack, stickerAuthor: author });
+      config.setSetting('stickerPack', pack);
+      config.setSetting('stickerAuthor', author);
       return reply(`✅ Watermark sticker disimpan.\nPack: ${pack}\nAuthor: ${author}`);
     }
 
     case 'getconfig': {
-      const s = config.getSetting;
-      return reply(`⚙️ *BOT SETTINGS*\n\nOwner: ${s('ownerNumber', config.ownerNumber)}\nPack: ${s('stickerPack', config.stickerPack)}\nAuthor: ${s('stickerAuthor', config.stickerAuthor)}\nPrefix: ${global.BOT_PREFIX || config.prefix}`);
+      return reply(`⚙️ *BOT SETTINGS*\n\nOwner: ${config.ownerNumber}\nPack: ${config.stickerPack}\nAuthor: ${config.stickerAuthor}\nPrefix: ${global.BOT_PREFIX || config.prefix}`);
     }
 
     case 'status': {

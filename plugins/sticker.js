@@ -29,7 +29,7 @@ async function addExif(webpBuffer) {
   try {
     const img = new Image();
     await img.load(tmpFile);
-    img.exif = buildExif(config.getSetting('stickerPack', config.stickerPack), config.getSetting('stickerAuthor', config.stickerAuthor));
+    img.exif = buildExif(config.stickerPack, config.stickerAuthor);
     await img.save(tmpFile);
     return fs.readFileSync(tmpFile);
   } finally {
