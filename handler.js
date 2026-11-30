@@ -103,7 +103,7 @@ async function handleView(sock, msg, from, reply) {
     return viewReply('Reply gambar, video, audio, atau dokumen dengan .view.');
   }
   try {
-    const buffer = await downloadMediaMessage({ key: sourceKey, message: source }, 'buffer', {});
+    const buffer = await downloadMediaMessage({ key: sourceKey, message: source }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
     const p = found.value;
     const payload = found.type === 'image' ? { image: buffer, caption: p.caption } : found.type === 'video' ? { video: buffer, caption: p.caption, gifPlayback: p.gifPlayback } : found.type === 'audio' ? { audio: buffer, mimetype: p.mimetype, ptt: p.ptt } : { document: buffer, mimetype: p.mimetype, fileName: p.fileName || 'file' };
     await sock.sendMessage(from, payload, { quoted: msg });
