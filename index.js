@@ -6,11 +6,34 @@ function messageText(message) {
   return String(m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '').replace(/\s+/g, ' ').trim();
 }
 
+function shortJid(jid) {
+  return String(jid || '-').replace('@s.whatsapp.net', '').replace('@g.us', ' (Group)');
+}
+
+function messageType(message) {
+  return Object.keys(message || {})
+    .filter(key => key !== 'messageContextInfo')
+    .map(key => key.replace('Message', ''))
+    .join(', ') || 'Unknown';
+}
+
 function logMessage(msg, direction) {
-  const jid = msg.key.remoteJid || '-';
-  const sender = msg.key.participant || (msg.key.fromMe ? config.ownerNumber : jid);
+  const chat = msg.key.remoteJid || '-';
+  const sender = msg.key.participant || (msg.key.fromMe ? config.ownerNumber : chat);
   const text = messageText(msg.message) || Object.keys(msg.message || {}).join(',') || '(empty)';
-  console.log(`[MSG ${direction}] ${new Date().toLocaleTimeString('id-ID', { timeZone: config.timezone })} ${sender} -> ${jid}: ${text.slice(0, 500)}`);
+  const arrow = direction === 'IN' ? '📥 DITERIMA' : '📤 DIKIRIM';
+  const time = new Date().toLocaleTimeString('id-ID', { timeZone: config.timezone, hour12: false });
+  const line = '▣────────────···';
+  console.log([
+    line,
+    `│ ${arrow}`,
+    `│⏰ ${time} GMT+0700`,
+    `│📤 ${shortJid(sender)}`,
+    `│📥 ${shortJid(chat)}`,
+    `│💬 ${messageType(msg.message)}`,
+    `│📄 ${text.slice(0, 500)}`,
+    line,
+  ].join('\\n'));
 }
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
