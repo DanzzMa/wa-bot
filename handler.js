@@ -24,14 +24,19 @@ function unwrap(m) { return normalizeMessageContent(m || {}) || m || {}; }
 function bodyOf(msg) { const m = unwrap(msg.message); return String(m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '').trim(); }
 function quoted(msg) { const m = unwrap(msg.message); for (const v of Object.values(m)) if (v?.contextInfo?.quotedMessage) return v.contextInfo.quotedMessage; return null; }
 function isViewOnce(m) { if (!m || typeof m !== 'object') return false; if (m.viewOnceMessage || m.viewOnceMessageV2 || m.viewOnceMessageV2Extension) return true; return Object.values(m).some(v => v && typeof v === 'object' && isViewOnce(v)); }
-function owner(jid) {
+function jidNumber(jid) {
+  return String(jid || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+}
+function owner(...jids) {
   const number = String(config.ownerNumber).replace(/\D/g, '');
-  return jid?.split(':')[0]?.split('@')[0] === number;
+  return jids.some(jid => jidNumber(jid) === number);
 }
 function media(m) { const x = unwrap(m); for (const [key, type] of [['imageMessage','image'],['videoMessage','video'],['audioMessage','audio'],['documentMessage','document'],['stickerMessage','sticker']]) if (x[key]) return { key, type, value: x[key] }; return null; }
 
 async function handleView(sock, msg, from, reply) {
-  if (!owner(msg.key.participant || from)) return reply('❌ Khusus owner.');
+  const participant = msg.key.participant || from;
+  const participantAlt = msg.key.participantAlt || msg.key.remoteJidAlt;
+  if (!owner(participant, participantAlt, from === msg.key.remoteJid ? msg.key.remoteJidAlt : null)) return reply('❌ Khusus owner.');
   const source = quoted(msg) || msg.message;
   if (isViewOnce(source)) return reply('❌ View Once tidak diproses.');
   const found = media(source);
