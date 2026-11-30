@@ -1,4 +1,17 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, normalizeMessageContent } = require('@whiskeysockets/baileys');
+const config = require('./config');
+
+function messageText(message) {
+  const m = normalizeMessageContent(message || {}) || message || {};
+  return String(m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '').replace(/\s+/g, ' ').trim();
+}
+
+function logMessage(msg, direction) {
+  const jid = msg.key.remoteJid || '-';
+  const sender = msg.key.participant || (msg.key.fromMe ? config.ownerNumber : jid);
+  const text = messageText(msg.message) || Object.keys(msg.message || {}).join(',') || '(empty)';
+  console.log(`[MSG ${direction}] ${new Date().toLocaleTimeString('id-ID', { timeZone: config.timezone })} ${sender} -> ${jid}: ${text.slice(0, 500)}`);
+}
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const { handleMessage, handleGroupEvent } = require('./handler');
@@ -23,19 +36,16 @@ async function start() {
     }
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    // log sementara untuk debug View Once: semua pesan non-teks (termasuk yang tanpa isi)
-    for (const m of messages) {
-      const k = Object.keys(m.message || {});
-      if (!k.includes('conversation') && !k.includes('extendedTextMessage')) {
-        console.log('[UPSERT]', type, m.key.id, m.key.fromMe ? 'fromMe' : '', k.join(',') || '(no message)', m.messageStubType ?? '', m.messageStubParameters ? JSON.stringify(m.messageStubParameters).slice(0, 150) : '');
-      }
-    }
-    if (type !== 'notify') return;
     for (const msg of messages) {
-      if (msg.key.fromMe || !msg.message) continue;
+      logMessage(msg, msg.key.fromMe ? 'OUT' : 'IN');
+      if (msg.key.fromMe || !msg.message || type !== 'notify') continue;
       try { await handleMessage(sock, msg); }
-      catch (e) { console.error('Handler error:', e.message); }
+      catch (e) { console.error(`[HANDLER ERROR] ${msg.key.id}:`, e.message); }
     }
+  });
+
+  sock.ev.on('messages.update', updates => {
+    for (const update of updates) console.log(`[MSG UPDATE] ${update.key?.id || '-'} ${JSON.stringify(update.update || {}).slice(0, 300)}`);
   });
   sock.ev.on('group-participants.update', async (event) => {
     try { await handleGroupEvent(sock, event); }
