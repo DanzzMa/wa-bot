@@ -47,6 +47,8 @@ const CATEGORIES = {
       ['.leave', 'Keluar dari grup'],
       ['.ban @user', 'Ban user'],
       ['.restart', 'Restart bot'],
+      ['.owner', 'Kirim kontak owner'],
+      ['.contactowner', 'Kirim kontak owner'],
       ['.setprefix <char>', 'Ubah prefix'],
       ['.setowner <nomor>', 'Atur nomor owner'],
       ['.setwm Pack | Author', 'Atur watermark sticker'],

@@ -64,6 +64,11 @@ async function handleMessage(sock, msg) {
   const save = () => saveData();
   try {
     if (c === 'menu' || c === 'help') return send(menuText(parts[0]));
+    if (c === 'owner' || c === 'contactowner') {
+      const number = String(config.getSetting('ownerNumber', config.ownerNumber)).replace(/\D/g, '');
+      const name = config.ownerName || 'Owner Bot';
+      return sock.sendMessage(from, { contacts: { displayName: name, contacts: [{ displayName: name, vcard: `BEGIN:VCARD\\nVERSION:3.0\\nFN:${name}\\nTEL;type=CELL;type=VOICE;waid=${number}:+${number}\\nEND:VCARD` }] } }, { quoted: msg });
+    }
     if (c === 'ping') return send('🏓 PONG');
     if (c === 'calc') return send(handleCalc(text));
     if (c === 'quote') return send(handleQuote());
